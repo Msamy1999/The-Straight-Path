@@ -15,6 +15,7 @@ export default tseslint.config(
       ".codex-spreadsheet-build/**",
       ".codex-quran-audit/**",
       "outputs/**",
+      "tmp/**",
       "content-drafts/**",
     ],
   },

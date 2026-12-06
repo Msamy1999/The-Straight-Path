@@ -48,6 +48,41 @@ Assign the canonical, `www`, legacy web, and API domains to port 4173. Redirect
 the legacy web domain and `www` permanently to the canonical apex domain. Do
 not publish a host port for SQLite.
 
+## Video dashboard connections
+
+`/admin/video-stats` uses the existing Payload owner login. The dashboard reads
+platform data without publishing or moderating posts. Configure the following
+optional secrets as runtime environment variables in the hosting panel. Browser
+sessions and social account passwords are separate from API authorization.
+
+| Feed | Runtime variables | Provider access |
+| --- | --- | --- |
+| YouTube English and Arabic | `SOCIAL_YOUTUBE_API_KEY` | Enable YouTube Data API v3 and restrict the key to that API. The public uploads playlists and published comment threads use the same key. |
+| Facebook English and Arabic | `SOCIAL_FACEBOOK_EN_TOKEN`, `SOCIAL_FACEBOOK_AR_TOKEN` | Approve a Page access token for each Page with access to read engagement and user comments, plus `pages_manage_engagement` and `read_insights` for Reel insights. The authorizing Page user needs the `ANALYZE` task. |
+| Instagram English | `SOCIAL_INSTAGRAM_TOKEN`, optionally `SOCIAL_INSTAGRAM_ACCOUNT_ID` | Use Instagram API with Facebook Login for the connected professional account. Authorize `instagram_basic`, `instagram_manage_insights`, `instagram_manage_comments`, and the applicable Page read permissions. The dashboard can look up the linked account from the English Page when the optional ID is empty. |
+| TikTok English | `SOCIAL_TIKTOK_BUSINESS_TOKEN`, `SOCIAL_TIKTOK_BUSINESS_ID` | Approve TikTok API for Business Organic API access to list videos and read comments on the authorized Business Account. Use its Business ID and access token. |
+
+Reference: [YouTube Data API](https://developers.google.com/youtube/v3/docs),
+[Facebook Reel insights](https://developers.facebook.com/docs/graph-api/reference/video/video_insights/),
+[Instagram insights](https://developers.facebook.com/documentation/instagram-platform/insights),
+[Instagram comments](https://developers.facebook.com/documentation/instagram-platform/comment-moderation),
+[TikTok Business capabilities](https://business-api.tiktok.com/portal/docs/available-tools-in-tiktok-social-mcp-server/v1.3).
+
+While the page is visible it checks for changes about every two minutes. The
+server shares recent results between requests. A manual refresh can request
+fresh results after a short cooldown. Dated launch snapshots are shown when a
+feed is disconnected. Partial or failed syncs retain earlier figures when
+available and are labeled in the feed status. Facebook uses Reel plays. Totals
+combine each platform's counts and can include repeat viewers. The dashboard
+discovers published videos through each configured account. Top-level comments
+load on demand with pagination. Open the original post for replies and native
+moderation. The app does not persist comment text or credentials in Payload.
+
+After approving and configuring each provider, sign in as owner, refresh the
+dashboard, and compare a known post and its comments with the platform. Rotate
+expired or revoked credentials in the hosting panel. Live provider access must
+be verified in the deployment environment.
+
 ## Verification
 
 Before switching the web service, query the candidate release's

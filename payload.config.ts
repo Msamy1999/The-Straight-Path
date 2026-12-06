@@ -14,6 +14,7 @@ import {
   SourceLibraryItems,
 } from "./payload/collections/SourceLibrary";
 import { Users } from "./payload/collections/Users";
+import { socialVideoEndpoints } from "./payload/endpoints/socialVideos";
 
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
@@ -35,6 +36,17 @@ if (!payloadSecret) {
 export default buildConfig({
   admin: {
     user: Users.slug,
+    components: {
+      afterNavLinks: ["/payload/admin/social-videos/VideoStatsView#VideoStatsNavLink"],
+      views: {
+        videoStats: {
+          Component: "/payload/admin/social-videos/VideoStatsView#VideoStatsView",
+          path: "/video-stats",
+          exact: true,
+          meta: { title: "Video stats", robots: "noindex, nofollow" },
+        },
+      },
+    },
   },
   collections: [
     Users,
@@ -66,6 +78,7 @@ export default buildConfig({
     disable: true,
   },
   endpoints: [
+    ...socialVideoEndpoints,
     {
       /**
        * Cheap change-detection for the future mobile app: per-collection

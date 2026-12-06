@@ -121,6 +121,10 @@ See [CONTENT-EDITING.md](CONTENT-EDITING.md) for content operations and
 [DEPLOYMENT.md](DEPLOYMENT.md) for the isolated release, backup, health-check,
 and rollback procedure.
 
+Site owners can open **Video stats** in the admin menu at `/admin/video-stats`.
+See [video dashboard connections](DEPLOYMENT.md#video-dashboard-connections)
+to enable automatic metrics and comments.
+
 ## Public application
 
 - Canonical site: `https://thestraightpathislam.com`
