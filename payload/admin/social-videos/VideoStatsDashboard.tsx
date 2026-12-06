@@ -2,35 +2,43 @@
 
 import {
   BarChart3,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   MessageCircle,
   RefreshCw,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
-  episodes,
   videoFeeds,
   type CommentPage,
   type DashboardData,
   type FeedConnection,
+  type FeedId,
   type VideoLanguage,
   type VideoPost,
 } from "../../../lib/social-video/types";
+import {
+  feedsById,
+  filterPosts,
+  groupPosts,
+  metricKeys,
+  platformNames,
+  reportModes,
+  summarizePosts,
+  videoId,
+  videoTitle,
+  type Filters,
+  type ReportMode,
+  type ReportSort,
+  type ReportTotals,
+} from "../../../lib/social-video/report";
 import { dashboardCopy } from "./copy";
+import { reportCopy } from "./reportCopy";
 import styles from "./videoStats.module.css";
 
 const api = "/api/social-video-stats";
 const pageSize = 24;
-const metricKeys = ["views", "likes", "comments"] as const;
-const platforms = {
-  youtube: "YouTube",
-  facebook: "Facebook",
-  instagram: "Instagram",
-  tiktok: "TikTok",
-};
-const feedDetails = Object.fromEntries(
-  videoFeeds.map((feed) => [feed.id, feed]),
-) as Record<VideoPost["feed"], (typeof videoFeeds)[number]>;
 type Copy = (typeof dashboardCopy)[VideoLanguage];
 
 function friendlyDate(value: string, locale: VideoLanguage) {
@@ -184,21 +192,42 @@ export function VideoStatsDashboard({
   const [data, setData] = useState(initial);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<"failed" | "expired" | null>(null);
-  const [language, setLanguage] = useState("all");
-  const [platform, setPlatform] = useState("all");
-  const [episode, setEpisode] = useState("all");
-  const [open, setOpen] = useState<string | null>(null);
+  const [mode, setMode] = useState<ReportMode>("video");
+  const [filters, setFilters] = useState<Filters>({
+    video: "all",
+    platform: "all",
+    channel: "all",
+    language: "all",
+  });
+  const [sort, setSort] = useState<{
+    field: ReportSort;
+    direction: "ascending" | "descending";
+  }>({ field: "views", direction: "descending" });
+  const [group, setGroup] = useState<string | null>(null);
+  const [comment, setComment] = useState<string | null>(null);
   const [limit, setLimit] = useState(pageSize);
   const active = useRef<AbortController | null>(null);
   const copy = dashboardCopy[locale];
+  const labels = reportCopy[locale];
   const connectionNotice = Object.values(data.feeds).every(
     (status) => status === "setup",
   )
     ? copy.setupNotice
     : copy.automatic;
   const formatter = new Intl.NumberFormat(locale === "ar" ? "ar-EG" : "en-US");
+  const collator = new Intl.Collator(locale, { numeric: true });
   const number = (value: number | null) =>
     value === null ? "—" : formatter.format(value);
+  const channel = (feed: FeedId) => {
+    const { platform, language } = feedsById[feed];
+    return (
+      platformNames[platform] +
+      " · " +
+      (language === "ar" ? copy.arabic : copy.english)
+    );
+  };
+  const title = (post: VideoPost) =>
+    videoTitle(post, locale, copy.unknownTitle);
 
   const refresh = useCallback(async (force = false) => {
     if (active.current) return;
@@ -206,7 +235,7 @@ export function VideoStatsDashboard({
     active.current = controller;
     setRefreshing(true);
     try {
-      const response = await fetch(force ? `${api}?refresh=1` : api, {
+      const response = await fetch(force ? api + "?refresh=1" : api, {
         cache: "no-store",
         signal: controller.signal,
       });
@@ -243,22 +272,175 @@ export function VideoStatsDashboard({
     };
   }, [refresh]);
 
-  const posts = data.posts
-    .filter((post) => {
-      const feed = feedDetails[post.feed];
-      return (
-        (language === "all" || language === feed.language) &&
-        (platform === "all" || platform === feed.platform) &&
-        (episode === "all" || episode === post.episode)
-      );
+  const matching = filterPosts(data.posts, filters);
+  const totals = summarizePosts(matching);
+  const allVideos = groupPosts(data.posts, videoId).sort((a, b) =>
+    collator.compare(title(a.posts[0]), title(b.posts[0])),
+  );
+  const groupKey = {
+    video: videoId,
+    platform: (post: VideoPost) => feedsById[post.feed].platform,
+    channel: (post: VideoPost) => post.feed,
+    posts: (post: VideoPost) => post.key,
+  }[mode];
+  const rows = groupPosts(matching, groupKey)
+    .map(({ id, posts }) => {
+      const first = posts[0];
+      const label =
+        mode === "platform"
+          ? platformNames[feedsById[first.feed].platform]
+          : mode === "channel"
+            ? channel(first.feed)
+            : mode === "posts"
+              ? first.title || copy.unknownTitle
+              : title(first);
+      return { id, posts, label, totals: summarizePosts(posts) };
     })
-    .sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
-  const totals = metricKeys.map((key) => {
-    const values = posts.flatMap((post) => post.metrics[key] ?? []);
-    return values.length
-      ? values.reduce((total, value) => total + value, 0)
-      : null;
-  });
+    .sort((a, b) => {
+      const { field, direction } = sort;
+      const multiplier = direction === "ascending" ? 1 : -1;
+      if (field === "label")
+        return multiplier * collator.compare(a.label, b.label);
+      const left = field === "count" ? a.totals.count : a.totals.metrics[field];
+      const right =
+        field === "count" ? b.totals.count : b.totals.metrics[field];
+      if (left === null && right !== null) return 1;
+      if (right === null && left !== null) return -1;
+      return (
+        multiplier * ((left ?? 0) - (right ?? 0)) ||
+        collator.compare(a.label, b.label)
+      );
+    });
+  const column = {
+    video: labels.videoColumn,
+    platform: copy.platform,
+    channel: labels.channelColumn,
+    posts: labels.postColumn,
+  }[mode];
+  const headings: [ReportSort, string][] = [
+    ["label", column],
+    ["count", copy.posts],
+    ["views", copy.views],
+    ["likes", labels.likes],
+    ["comments", copy.comments],
+  ];
+
+  function filter(field: keyof Filters, value: string) {
+    setFilters((current) => ({ ...current, [field]: value }));
+    resetRows();
+  }
+
+  function resetRows() {
+    setGroup(null);
+    setComment(null);
+    setLimit(pageSize);
+  }
+
+  function toggleSort(field: ReportSort) {
+    setSort((current) => {
+      if (current.field === field) {
+        return {
+          field,
+          direction:
+            current.direction === "ascending" ? "descending" : "ascending",
+        };
+      }
+      return {
+        field,
+        direction: field === "label" ? "ascending" : "descending",
+      };
+    });
+  }
+
+  function numberCells(total: ReportTotals) {
+    return (
+      <>
+        <td className={styles.numeric}>{number(total.count)}</td>
+        {metricKeys.map((key) => (
+          <td key={key} className={styles.numeric}>
+            {number(total.metrics[key])}
+            {total.incomplete[key] && total.metrics[key] !== null && (
+              <abbr
+                className={styles.partialMark}
+                title={labels.partial}
+                aria-label={labels.partial}
+              >
+                *
+              </abbr>
+            )}
+          </td>
+        ))}
+      </>
+    );
+  }
+
+  function postRows(post: VideoPost, detail = false) {
+    const rowId = "comments-" + post.key.replace(":", "-");
+    const open = comment === post.key;
+    return (
+      <Fragment key={post.key}>
+        <tr className={detail ? styles.detailRow : styles.postRow}>
+          <th scope="row">
+            <div className={styles.postLabel}>
+              <bdi>{post.title || copy.unknownTitle}</bdi>
+              <a
+                href={post.url}
+                target="_blank"
+                rel="noreferrer"
+                title={labels.open}
+                aria-label={labels.open + " · " + channel(post.feed)}
+              >
+                <ExternalLink aria-hidden="true" size={13} />
+              </a>
+            </div>
+            <div className={styles.postMeta}>
+              <bdi>{channel(post.feed)}</bdi>
+              <span className={styles.badge} data-state={post.source}>
+                {copy[post.source]}
+              </span>
+              {post.updatedAt && (
+                <time dateTime={post.updatedAt}>
+                  {friendlyDate(post.updatedAt, locale)}
+                </time>
+              )}
+            </div>
+          </th>
+          <td className={styles.numeric}>{number(1)}</td>
+          <td className={styles.numeric}>{number(post.metrics.views)}</td>
+          <td className={styles.numeric}>{number(post.metrics.likes)}</td>
+          <td className={styles.numeric}>
+            <button
+              type="button"
+              className={styles.commentButton}
+              aria-expanded={open}
+              aria-controls={rowId}
+              aria-label={
+                (open ? copy.hideComments : copy.showComments) +
+                " · " +
+                channel(post.feed)
+              }
+              onClick={() => setComment(open ? null : post.key)}
+            >
+              <MessageCircle aria-hidden="true" size={13} />
+              {number(post.metrics.comments)}
+            </button>
+          </td>
+        </tr>
+        <tr hidden={!open} id={rowId} className={styles.commentsRow}>
+          <td colSpan={5}>
+            {open && (
+              <Comments
+                post={post}
+                locale={locale}
+                copy={copy}
+                connection={data.feeds[post.feed]}
+              />
+            )}
+          </td>
+        </tr>
+      </Fragment>
+    );
+  }
 
   return (
     <section
@@ -268,12 +450,9 @@ export function VideoStatsDashboard({
       aria-labelledby="video-stats-heading"
     >
       <header className={styles.hero}>
-        <div>
-          <div className={styles.title}>
-            <BarChart3 aria-hidden="true" size={25} />
-            <h1 id="video-stats-heading">{copy.heading}</h1>
-          </div>
-          <p>{copy.intro}</p>
+        <div className={styles.title}>
+          <BarChart3 aria-hidden="true" size={22} />
+          <h1 id="video-stats-heading">{copy.heading}</h1>
         </div>
         <div className={styles.heroActions}>
           <a
@@ -293,197 +472,224 @@ export function VideoStatsDashboard({
             disabled={refreshing || error === "expired"}
             onClick={() => void refresh(true)}
           >
-            <RefreshCw aria-hidden="true" size={16} />
+            <RefreshCw aria-hidden="true" size={14} />
             {copy.refresh}
           </button>
         </div>
       </header>
-
       {error === "expired" ? (
         <p className={styles.notice} role="alert">
           {copy.expired} <a href="/admin/login">{copy.signIn}</a>
         </p>
       ) : (
         <>
-          <p className={styles.notice} role="status">
-            {error === "failed"
-              ? copy.failed
-              : refreshing
-                ? copy.refreshing
-                : connectionNotice}
-          </p>
-          <details className={styles.connections}>
-            <summary>{copy.connection}</summary>
-            <ul>
-              {videoFeeds.map((feed) => (
-                <li key={feed.id}>
-                  <span>
-                    <bdi>{platforms[feed.platform]}</bdi> ·{" "}
-                    {feed.language === "ar" ? copy.arabic : copy.english}
-                  </span>
-                  <span
-                    className={styles.badge}
-                    data-state={data.feeds[feed.id]}
-                  >
-                    {copy[data.feeds[feed.id]]}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </details>
-
+          <div className={styles.info}>
+            <p className={styles.notice} role="status">
+              {error === "failed"
+                ? copy.failed
+                : refreshing
+                  ? copy.refreshing
+                  : connectionNotice}
+            </p>
+            <details className={styles.connections}>
+              <summary>{copy.connection}</summary>
+              <ul>
+                {videoFeeds.map(({ id }) => (
+                  <li key={id}>
+                    <bdi>{channel(id)}</bdi>
+                    <span className={styles.badge} data-state={data.feeds[id]}>
+                      {copy[data.feeds[id]]}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          </div>
           <div className={styles.filters}>
             <label>
-              {copy.episode}
+              <span>{labels.videoFilter}</span>
               <select
-                value={episode}
-                onChange={(event) => {
-                  setEpisode(event.target.value);
-                  setLimit(pageSize);
-                }}
+                aria-label={labels.videoFilter}
+                value={filters.video}
+                onChange={(event) => filter("video", event.target.value)}
               >
                 <option value="all">{copy.allEpisodes}</option>
-                {episodes.map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {entry[locale]}
+                {allVideos.map(({ id, posts }) => (
+                  <option value={id} key={id}>
+                    {title(posts[0])}
+                    {posts[0].episode ? "" : " · " + channel(posts[0].feed)}
                   </option>
                 ))}
               </select>
             </label>
             <label>
-              {copy.language}
+              <span>{copy.platform}</span>
               <select
-                value={language}
-                onChange={(event) => {
-                  setLanguage(event.target.value);
-                  setLimit(pageSize);
-                }}
+                aria-label={copy.platform}
+                value={filters.platform}
+                onChange={(event) => filter("platform", event.target.value)}
+              >
+                <option value="all">{copy.allPlatforms}</option>
+                {Object.entries(platformNames).map(([key, name]) => (
+                  <option value={key} key={key}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>{labels.channelColumn}</span>
+              <select
+                aria-label={labels.channelColumn}
+                value={filters.channel}
+                onChange={(event) => filter("channel", event.target.value)}
+              >
+                <option value="all">{labels.allChannels}</option>
+                {videoFeeds.map(({ id }) => (
+                  <option value={id} key={id}>
+                    {channel(id)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>{copy.language}</span>
+              <select
+                aria-label={copy.language}
+                value={filters.language}
+                onChange={(event) => filter("language", event.target.value)}
               >
                 <option value="all">{copy.allLanguages}</option>
                 <option value="en">{copy.english}</option>
                 <option value="ar">{copy.arabic}</option>
               </select>
             </label>
-            <label>
-              {copy.platform}
-              <select
-                value={platform}
-                onChange={(event) => {
-                  setPlatform(event.target.value);
-                  setLimit(pageSize);
+          </div>
+          <div className={styles.tabs} role="group" aria-label={labels.group}>
+            {reportModes.map((next) => (
+              <button
+                className={styles.tab}
+                type="button"
+                key={next}
+                aria-pressed={mode === next}
+                onClick={() => {
+                  setMode(next);
+                  resetRows();
                 }}
               >
-                <option value="all">{copy.allPlatforms}</option>
-                {Object.entries(platforms).map(([key, name]) => (
-                  <option key={key} value={key}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <dl className={styles.totals}>
-            <div>
-              <dt>{copy.posts}</dt>
-              <dd>{number(posts.length)}</dd>
-            </div>
-            {metricKeys.map((key, index) => (
-              <div key={key}>
-                <dt>{copy[key]}</dt>
-                <dd>{number(totals[index])}</dd>
-              </div>
+                {labels[next]}
+              </button>
             ))}
-          </dl>
-          <p className={styles.note}>{copy.summary}</p>
+          </div>
 
-          {!posts.length && <p className={styles.empty}>{copy.empty}</p>}
-          <ul className={styles.postList}>
-            {posts.slice(0, limit).map((post) => {
-              const feed = feedDetails[post.feed];
-              const expanded = open === post.key;
-              const panelId = `comments-${post.key.replace(":", "-")}`;
-              return (
-                <li className={styles.card} key={post.key}>
-                  <div className={styles.post}>
-                    <div className={styles.postText}>
-                      <p className={styles.feed}>
-                        <bdi>{platforms[feed.platform]}</bdi> ·{" "}
-                        {feed.language === "ar" ? copy.arabic : copy.english}
-                      </p>
-                      <h2>
-                        <bdi>{post.title || copy.unknownTitle}</bdi>
-                      </h2>
-                      <p className={styles.asOf}>
-                        <span className={styles.badge} data-state={post.source}>
-                          {copy[post.source]}
-                        </span>
-                        {post.updatedAt && (
-                          <time dateTime={post.updatedAt}>
-                            {friendlyDate(post.updatedAt, locale)}
-                          </time>
-                        )}
-                      </p>
-                    </div>
-                    <dl className={styles.metrics}>
-                      {metricKeys.map((key) => (
-                        <div key={key}>
-                          <dt>{copy[key]}</dt>
-                          <dd>{number(post.metrics[key])}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                    <div className={styles.postActions}>
+          <div
+            className={styles.sheet}
+            role="region"
+            aria-label={labels.grid}
+            tabIndex={0}
+          >
+            <table>
+              <thead>
+                <tr>
+                  {headings.map(([field, label]) => (
+                    <th
+                      scope="col"
+                      key={field}
+                      aria-sort={
+                        sort.field === field ? sort.direction : undefined
+                      }
+                    >
                       <button
-                        className={styles.control}
                         type="button"
-                        aria-expanded={expanded}
-                        aria-controls={panelId}
-                        onClick={() => setOpen(expanded ? null : post.key)}
+                        title={labels.sort.replace("{column}", label)}
+                        onClick={() => toggleSort(field)}
                       >
-                        <MessageCircle aria-hidden="true" size={16} />
-                        {expanded ? copy.hideComments : copy.showComments}
+                        {label}
+                        {sort.field === field &&
+                          (sort.direction === "descending" ? (
+                            <ChevronDown size={12} aria-hidden="true" />
+                          ) : (
+                            <ChevronUp size={12} aria-hidden="true" />
+                          ))}
                       </button>
-                      <a
-                        className={styles.external}
-                        href={post.url}
-                        rel="noreferrer"
-                        target="_blank"
-                      >
-                        {copy.viewPost}
-                        <ExternalLink aria-hidden="true" size={14} />
-                      </a>
-                    </div>
-                  </div>
-                  <div id={panelId} hidden={!expanded}>
-                    {expanded && (
-                      <Comments
-                        post={post}
-                        locale={locale}
-                        copy={copy}
-                        connection={data.feeds[post.feed]}
-                      />
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-          {!!posts.length && (
-            <p className={styles.note}>
-              {copy.listed
-                .replace("{shown}", number(Math.min(limit, posts.length)))
-                .replace("{total}", number(posts.length))}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {!rows.length && (
+                  <tr>
+                    <td className={styles.empty} colSpan={5}>
+                      {copy.empty}
+                    </td>
+                  </tr>
+                )}
+                {rows.slice(0, limit).map((row) => {
+                  if (mode === "posts") return postRows(row.posts[0]);
+                  const expanded = row.id === group;
+                  return (
+                    <Fragment key={row.id}>
+                      <tr className={styles.groupRow}>
+                        <th scope="row">
+                          <button
+                            className={styles.groupButton}
+                            type="button"
+                            aria-expanded={expanded}
+                            aria-label={(expanded
+                              ? labels.collapse
+                              : labels.expand
+                            ).replace("{name}", row.label)}
+                            onClick={() => {
+                              setGroup(expanded ? null : row.id);
+                              setComment(null);
+                            }}
+                          >
+                            <ChevronDown aria-hidden="true" size={15} />
+                            <bdi>{row.label}</bdi>
+                          </button>
+                        </th>
+                        {numberCells(row.totals)}
+                      </tr>
+                      {expanded &&
+                        row.posts.map((post) => postRows(post, true))}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th scope="row">{labels.total}</th>
+                  {numberCells(totals)}
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          <footer className={styles.reportFooter}>
+            <p>
+              {labels.scope}
+              {metricKeys.some(
+                (key) => totals.incomplete[key] && totals.metrics[key] !== null,
+              ) && " * " + labels.partial}
             </p>
-          )}
-          {limit < posts.length && (
-            <button
-              type="button"
-              className={styles.control}
-              onClick={() => setLimit((value) => value + pageSize)}
-            >
-              {copy.more}
-            </button>
-          )}
+            <div>
+              {!!rows.length && (
+                <span>
+                  {labels.rows
+                    .replace("{shown}", number(Math.min(limit, rows.length)))
+                    .replace("{total}", number(rows.length))}
+                </span>
+              )}
+              {limit < rows.length && (
+                <button
+                  className={styles.control}
+                  type="button"
+                  onClick={() => setLimit((value) => value + pageSize)}
+                >
+                  {copy.more}
+                </button>
+              )}
+            </div>
+          </footer>
         </>
       )}
     </section>
