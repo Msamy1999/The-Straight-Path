@@ -90,10 +90,12 @@ function metric(input: Json, name: string) {
 }
 
 function sumCounts(input: unknown) {
-  const parts = Object.values(object(input)).map(count);
-  return parts.length && parts.every((part) => part !== null)
+  if (!input || typeof input !== "object" || Array.isArray(input))
+    return count(input);
+  const parts = Object.values(input).map(count);
+  return parts.every((part) => part !== null)
     ? parts.reduce<number>((total, part) => total + (part ?? 0), 0)
-    : count(input);
+    : null;
 }
 
 function graphCursor(data: Json) {
