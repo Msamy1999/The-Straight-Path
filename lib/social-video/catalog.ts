@@ -11,14 +11,38 @@ type LaunchRow = [
   feed: FeedId,
   publicId: string,
   publishedAt: string,
-  views: number,
-  likes: number,
+  views?: number,
+  likes?: number,
 ];
 
 // Manually checked in the platform dashboards on 6 December at about 19:17 Cairo.
 const checkedAt = "2026-12-06T19:17:00+02:00";
 
 const launchRows: Record<Episode["id"], LaunchRow[]> = {
+  "bride-consent": [
+    ["youtube-ar", "THumC9D0s1c", "2026-12-10T12:28:38.000Z"],
+    ["facebook-ar", "1222171017044770", "2026-12-10T11:59:43.000Z"],
+    ["youtube-en", "3QDDubl3Axg", "2026-12-10T12:28:37.000Z"],
+    ["facebook-en", "2344492413012619", "2026-12-10T11:56:30.000Z"],
+    ["instagram-en", "DgxGpoBByTg", "2026-12-10T12:00:34.000Z"],
+    ["tiktok-en", "7717643920989080840", "2026-12-10"],
+  ],
+  "forgive-sins": [
+    ["youtube-ar", "ncZOGkdbiaQ", "2026-12-08T14:28:01.000Z"],
+    ["facebook-ar", "1789647969830484", "2026-12-08T14:21:32.000Z"],
+    ["youtube-en", "DaoilnBwXvE", "2026-12-08T14:30:37.000Z"],
+    ["facebook-en", "1096037526775126", "2026-12-08T14:25:22.000Z"],
+    ["instagram-en", "DgsN7i2q0Rr", "2026-12-08T14:28:08.000Z"],
+    ["tiktok-en", "7716939492380232968", "2026-12-08"],
+  ],
+  "original-sin": [
+    ["youtube-ar", "1QZPICexj4w", "2026-12-07T17:00:08.000Z"],
+    ["facebook-ar", "1185523284030117", "2026-12-07T17:00:46.000Z"],
+    ["youtube-en", "nVJKpnIM2rs", "2026-12-07T18:30:24.000Z"],
+    ["facebook-en", "1090668367368463", "2026-12-07T18:31:01.000Z"],
+    ["instagram-en", "DgqE_sLBtXL", "2026-12-07T18:31:24.000Z"],
+    ["tiktok-en", "7716438097331899655", "2026-12-07"],
+  ],
   "jesus-prayer": [
     ["youtube-ar", "9ThMCDnZdI8", "2026-12-06", 848, 25],
     ["facebook-ar", "2642737112861203", "2026-12-06", 550, 15],
@@ -72,9 +96,13 @@ export const launchPosts = episodes.flatMap((episode) =>
       title: episode[feed.endsWith("-ar") ? "ar" : "en"],
       url: socialLink(feed, publicId),
       publishedAt,
-      metrics: { views, likes, comments: 0 },
-      source: "snapshot",
-      updatedAt: checkedAt,
+      metrics: {
+        views: views ?? null,
+        likes: likes ?? null,
+        comments: views === undefined ? null : 0,
+      },
+      source: views === undefined ? "unavailable" : "snapshot",
+      updatedAt: views === undefined ? null : checkedAt,
       canReadComments: false,
     }),
   ),

@@ -14,6 +14,9 @@ export type Platform = VideoFeed["platform"];
 export type FeedConnection = "connected" | "partial" | "setup" | "unavailable";
 
 export const episodes = [
+  { id: "bride-consent", en: "Can Someone Say Yes for the Bride?", ar: "ينفع حد يوافق على الجواز بدل العروسة؟" },
+  { id: "forgive-sins", en: "Who Can Forgive Sins?", ar: "مين يقدر يغفر الخطايا؟" },
+  { id: "original-sin", en: "Can You Inherit Someone Else’s Sin?", ar: "ينفع ترث ذنب حد تاني؟" },
   { id: "jesus-prayer", en: "Jesus Prayer", ar: "ليه يسوع صلّى للآب؟" },
   { id: "joseph", en: "Joseph Faces His Brothers", ar: "يوسف وإخواته" },
   { id: "who-was-jesus", en: "Who Was Jesus?", ar: "مين هو عيسى؟" },

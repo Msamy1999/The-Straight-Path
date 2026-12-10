@@ -634,6 +634,7 @@ export function VideoStatsDashboard({
                           <button
                             className={styles.groupButton}
                             type="button"
+                            title={row.label}
                             aria-expanded={expanded}
                             aria-label={(expanded
                               ? labels.collapse

@@ -45,7 +45,7 @@ export function videoTitle(
 ) {
   return (
     episodes.find((episode) => episode.id === post.episode)?.[locale] ||
-    post.title ||
+    post.title.split(/\r?\n/u, 1)[0]?.trim() ||
     untitled
   );
 }
