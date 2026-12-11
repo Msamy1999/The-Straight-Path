@@ -14,6 +14,7 @@ export type Platform = VideoFeed["platform"];
 export type FeedConnection = "connected" | "partial" | "setup" | "unavailable";
 
 export const episodes = [
+  { id: "wedding-gift", en: "Who Owns the Wedding Gift?", ar: "مين صاحب المهر؟" },
   { id: "bride-consent", en: "Can Someone Say Yes for the Bride?", ar: "ينفع حد يوافق على الجواز بدل العروسة؟" },
   { id: "forgive-sins", en: "Who Can Forgive Sins?", ar: "مين يقدر يغفر الخطايا؟" },
   { id: "original-sin", en: "Can You Inherit Someone Else’s Sin?", ar: "ينفع ترث ذنب حد تاني؟" },

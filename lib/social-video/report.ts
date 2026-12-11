@@ -38,6 +38,46 @@ export type ReportTotals = {
 
 export const videoId = (post: VideoPost) => post.episode ?? post.key;
 
+function firstTitleLine(title: string) {
+  return title.split(/\r?\n/u, 1)[0]?.trim() ?? "";
+}
+
+// A title can identify a cross-post only when the language, release window and
+// account distribution agree. Translated cuts are linked by their catalog IDs.
+export function resolveVideoIds(posts: VideoPost[]) {
+  const byTitle = new Map<string, VideoPost[]>();
+  for (const post of posts) {
+    if (post.episode || !post.publishedAt) continue;
+    const title = firstTitleLine(post.title)
+      .normalize("NFKC")
+      .toLowerCase()
+      .replace(/\s*\|\s*(?:islam and christianity|الإسلام والمسيحية)$/u, "")
+      .replace(/[?؟]$/u, "")
+      .trim()
+      .replace(/\s+/gu, " ");
+    if (!title) continue;
+    const label = "title:" + feedsById[post.feed].language + ":" + title;
+    const matching = byTitle.get(label);
+    if (matching) matching.push(post);
+    else byTitle.set(label, [post]);
+  }
+
+  const crossPosts = new Map<string, string>();
+  const week = 7 * 24 * 60 * 60 * 1000;
+  for (const [label, matching] of byTitle) {
+    const accounts = new Set(matching.map(({ feed }) => feed));
+    const dates = matching.map(({ publishedAt }) => Date.parse(publishedAt ?? ""));
+    if (
+      accounts.size < 2 ||
+      accounts.size !== matching.length ||
+      dates.some((date) => !Number.isFinite(date)) ||
+      Math.max(...dates) - Math.min(...dates) > week
+    ) continue;
+    for (const { key } of matching) crossPosts.set(key, label);
+  }
+  return (post: VideoPost) => crossPosts.get(post.key) ?? videoId(post);
+}
+
 export function videoTitle(
   post: VideoPost,
   locale: VideoLanguage,
@@ -45,16 +85,20 @@ export function videoTitle(
 ) {
   return (
     episodes.find((episode) => episode.id === post.episode)?.[locale] ||
-    post.title.split(/\r?\n/u, 1)[0]?.trim() ||
+    firstTitleLine(post.title) ||
     untitled
   );
 }
 
-export function filterPosts(posts: VideoPost[], filters: Filters) {
+export function filterPosts(
+  posts: VideoPost[],
+  filters: Filters,
+  groupBy = resolveVideoIds(posts),
+) {
   return posts.filter((post) => {
     const feed = feedsById[post.feed];
     return (
-      (filters.video === "all" || filters.video === videoId(post)) &&
+      (filters.video === "all" || filters.video === groupBy(post)) &&
       (filters.platform === "all" || filters.platform === feed.platform) &&
       (filters.channel === "all" || filters.channel === feed.id) &&
       (filters.language === "all" || filters.language === feed.language)

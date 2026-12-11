@@ -19,6 +19,14 @@ type LaunchRow = [
 const checkedAt = "2026-12-06T19:17:00+02:00";
 
 const launchRows: Record<Episode["id"], LaunchRow[]> = {
+  "wedding-gift": [
+    ["youtube-ar", "OtZoxJFt_XI", "2026-12-11T11:30:42.000Z"],
+    ["facebook-ar", "2690814288087773", "2026-12-11T11:28:29.000Z"],
+    ["youtube-en", "un338_B4m1I", "2026-12-11T11:29:11.000Z"],
+    ["facebook-en", "1134164029388327", "2026-12-11T11:27:58.000Z"],
+    ["instagram-en", "Dgzn4LbhlcV", "2026-12-11T11:29:22.000Z"],
+    ["tiktok-en", "7718006904206757141", "2026-12-11"],
+  ],
   "bride-consent": [
     ["youtube-ar", "THumC9D0s1c", "2026-12-10T12:28:38.000Z"],
     ["facebook-ar", "1222171017044770", "2026-12-10T11:59:43.000Z"],

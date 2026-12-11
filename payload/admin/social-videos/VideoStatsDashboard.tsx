@@ -26,7 +26,7 @@ import {
   platformNames,
   reportModes,
   summarizePosts,
-  videoId,
+  resolveVideoIds,
   videoTitle,
   type Filters,
   type ReportMode,
@@ -272,7 +272,8 @@ export function VideoStatsDashboard({
     };
   }, [refresh]);
 
-  const matching = filterPosts(data.posts, filters);
+  const videoId = resolveVideoIds(data.posts);
+  const matching = filterPosts(data.posts, filters, videoId);
   const totals = summarizePosts(matching);
   const allVideos = groupPosts(data.posts, videoId).sort((a, b) =>
     collator.compare(title(a.posts[0]), title(b.posts[0])),
